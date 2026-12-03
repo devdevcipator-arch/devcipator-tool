@@ -117,11 +117,11 @@ export const TOOL_DETAILS: Record<string, ToolDetails> = {
     ],
   },
   "edit-pdf": {
-    heading: "Filling a PDF form vs building a custom PDF",
+    heading: "How the PDF editor changes a page",
     paragraphs: [
-      "A PDF form made in Acrobat, LibreOffice or a government portal contains interactive AcroForm fields: text boxes, checkboxes, dropdowns, list boxes and radio buttons. Edit PDF reads them with pdf-lib, lists each one as a normal input labelled with its page, and refills a fresh copy of the document every time you type, so the preview always shows exactly what you will download. Only the fields you change are rewritten, in Helvetica, Times or Courier, and the rest keep the form's original look. Read-only fields stay locked.",
-      "Before sending a finished form, turn on Flatten form. The values become part of the page, so they can't be altered and look the same in every viewer. Need to add a signature as well? Download the filled form and open it in [Sign PDF](/tools/sign-pdf). To send only some pages, use [Split PDF](/tools/split-pdf), and to fit an upload limit, [Compress PDF](/tools/compress-pdf).",
-      "When a PDF has no form fields, or you want full control of the typography, the Custom PDF Builder starts from a template instead. Every heading, paragraph and key–value row is live text: choose one of five web fonts, set size, line height and spacing, and style any word or single letter with its own colour, weight, italic, underline, font and letter spacing. Pages flow onto A4 or US Letter as you type, and the finished document downloads as a PDF made entirely in your browser.",
+      "A PDF isn't a word-processor file: its text is drawn at fixed positions, usually with embedded fonts that hold only the letters the document needs. When you click a line with the Text tool, the editor reads that line with PDF.js, measures its position, size, weight and colour, covers the original in the page's own background colour and lets you retype it in the closest standard font. Everything else you add, from images and signatures to links, fillable fields, highlights and shapes, is written straight into the page with pdf-lib when you download, so it looks the same in every PDF reader.",
+      "Covering text hides it but doesn't delete it from the file. If the old wording must not be recoverable, for example a salary figure or an account number, turn on “Permanently remove covered text” and the changed pages are saved as images. To fill a form, type straight into its fields on the page, and flatten it to lock the values. To reorder pages use [Organize PDF](/tools/organize-pdf), and to fit an upload limit, [Compress PDF](/tools/compress-pdf).",
+      "When you'd rather start from scratch, the Custom PDF Builder makes a new document from a letter, invoice or certificate template. Every heading, paragraph and key–value row is live text: choose one of five web fonts, set the size, line height and spacing, and style any word or single letter with its own colour, weight, italic, underline, font and letter spacing.",
     ],
   },
   "rotate-pdf": {

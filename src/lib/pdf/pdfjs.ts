@@ -26,7 +26,7 @@ export class PasswordRequiredError extends Error {
   }
 }
 
-export async function openPdf(data: ArrayBuffer | Uint8Array, password?: string): Promise<PDFDocumentProxy> {
+export async function openPdf(data: ArrayBuffer | Uint8Array, password?: string, opts: { fontNames?: boolean } = {}): Promise<PDFDocumentProxy> {
   const pdfjs = await getPdfjs();
   // PDF.js transfers the buffer to its worker, so always hand it a copy.
   const bytes = data instanceof Uint8Array ? data.slice() : new Uint8Array(data.slice(0));
@@ -39,6 +39,8 @@ export async function openPdf(data: ArrayBuffer | Uint8Array, password?: string)
     wasmUrl: `${BASE}/wasm/`,
     iccUrl: `${BASE}/iccs/`,
     stopAtErrors: false,
+    // Font names and flags on the main thread: Edit PDF uses them to match the original font.
+    fontExtraProperties: opts.fontNames ?? false,
   });
   try {
     return await task.promise;
@@ -63,6 +65,8 @@ export interface RenderOptions {
   background?: string;
   /** Draw form fields from their appearance streams; by default PDF.js leaves them to an HTML form layer we don't render. */
   drawForms?: boolean;
+  /** Draw page content only: no annotations at all (links, comments, form fields stay out of the image). */
+  noAnnotations?: boolean;
 }
 
 export async function renderPage(page: PDFPageProxy, opts: RenderOptions = {}): Promise<HTMLCanvasElement> {
@@ -79,7 +83,8 @@ export async function renderPage(page: PDFPageProxy, opts: RenderOptions = {}): 
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = opts.background ?? "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const annotationMode = opts.drawForms ? (await getPdfjs()).AnnotationMode.ENABLE : undefined;
+  const modes = (await getPdfjs()).AnnotationMode;
+  const annotationMode = opts.drawForms ? modes.ENABLE : opts.noAnnotations ? modes.DISABLE : undefined;
   await page.render({ canvas, canvasContext: ctx, viewport, annotationMode }).promise;
   return canvas;
 }

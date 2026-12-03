@@ -59,40 +59,61 @@ export function pageNumberTotal(pageCount: number, o: Pick<PageNumberOptions, "f
   return pageCount;
 }
 
-export type FormFieldKind = "text" | "checkbox" | "dropdown" | "optionlist" | "radio" | "unsupported";
-
 export type FormValue = string | boolean | string[];
 
-/** An AcroForm field as Edit PDF shows it. Plain data, so it can cross the worker boundary. */
-export interface FormFieldInfo {
-  name: string;
-  kind: FormFieldKind;
-  /** Text for text fields, checked state for checkboxes, selected option(s) for choice fields. */
-  value: FormValue;
-  options: string[];
-  readOnly: boolean;
-  multiline: boolean;
-  multiSelect: boolean;
-  /** Dropdowns that also accept a typed value. */
-  editable: boolean;
-  maxLength?: number;
-  /** 0-based page of the field's first widget, if it could be found. */
-  page: number | null;
+/** Edit PDF: one page of the output. `src` is the 0-based source page, or null for an inserted blank page. Size is as displayed, in points. */
+export interface EditPageSpec {
+  src: number | null;
+  width: number;
+  height: number;
 }
 
-export interface FormInspection {
-  fields: FormFieldInfo[];
-  /** XFA data is dropped before filling; pdf-lib can only fill the AcroForm part. */
-  hasXfa: boolean;
+export type EditFont = "helvetica" | "times" | "courier";
+
+export type EditLinkTarget = { type: "uri"; uri: string } | { type: "page"; page: number };
+
+export type EditFieldType = "text" | "multiline" | "checkbox" | "dropdown" | "radio";
+
+/**
+ * One drawing operation. Coordinates are points on the page as displayed (rotation applied), origin top-left;
+ * the worker maps them onto pages that carry a /Rotate attribute.
+ */
+export type EditOp =
+  | { kind: "rect"; page: number; x: number; y: number; w: number; h: number; color: string }
+  | {
+      kind: "text";
+      page: number;
+      x: number;
+      /** Baseline of the first line. */
+      baseline: number;
+      lineHeight: number;
+      lines: string[];
+      font: EditFont;
+      bold: boolean;
+      italic: boolean;
+      size: number;
+      color: string;
+      underline: boolean;
+    }
+  | { kind: "image"; page: number; x: number; y: number; w: number; h: number; image: number }
+  /** An SVG path in page coordinates. */
+  | { kind: "path"; page: number; d: string; stroke?: string; fill?: string; width: number; opacity: number; multiply: boolean }
+  | { kind: "link"; page: number; x: number; y: number; w: number; h: number; target: EditLinkTarget }
+  | { kind: "field"; page: number; x: number; y: number; w: number; h: number; type: EditFieldType; name: string; options: string[]; value: string; checked: boolean };
+
+export interface EditPayload {
+  pages: EditPageSpec[];
+  ops: EditOp[];
+  images: Array<{ bytes: Uint8Array; format: "png" | "jpg" }>;
+  /** Existing form fields the user changed, by fully qualified name. */
+  form: Record<string, FormValue>;
+  flattenForm: boolean;
 }
 
-export type FormFont = "Helvetica" | "TimesRoman" | "Courier";
-
-export interface FillFormOptions {
-  font: FormFont;
-  /** In points; 0 lets text shrink to fit the field. */
-  fontSize: number;
-  flatten: boolean;
+/** A page replaced by a rendered image of itself, so text hidden under edits is gone for good. */
+export interface RasterizedPage {
+  index: number;
+  jpg: Uint8Array;
 }
 
 /** Operations implemented by pdf.worker.ts. */
@@ -104,7 +125,8 @@ export type PdfApi = {
   images(pages: RasterPage[], title?: string): Uint8Array;
   pageNumbers(data: ArrayBuffer, options: PageNumberOptions): Uint8Array;
   sign(data: ArrayBuffer, png: Uint8Array, placements: DisplayRect[]): Uint8Array;
-  inspectForm(data: ArrayBuffer): FormInspection;
-  /** Sets only the fields named in `values`, so untouched fields keep their original appearance. */
-  fillForm(data: ArrayBuffer, values: Record<string, FormValue>, options: FillFormOptions): Uint8Array;
+  /** Edit PDF: fills changed form fields, inserts/deletes pages, then draws every edit. */
+  applyEdits(data: ArrayBuffer, payload: EditPayload): Uint8Array;
+  /** Replaces the listed pages' content with an image, keeping their links and form fields. */
+  rasterize(data: ArrayBuffer, pages: RasterizedPage[]): Uint8Array;
 };

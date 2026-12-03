@@ -3,13 +3,13 @@
 import { useState, type KeyboardEvent } from "react";
 import { FilePenLine, LayoutTemplate } from "lucide-react";
 import { cn } from "@/lib/cn";
-import FormFiller from "./edit-pdf/FormFiller";
+import PdfEditor from "./edit-pdf/editor/PdfEditor";
 import Builder from "./edit-pdf/Builder";
 
 type Mode = "fill" | "build";
 
 const TABS: Array<{ id: Mode; label: string; sub: string; icon: typeof FilePenLine }> = [
-  { id: "fill", label: "Edit existing PDF", sub: "Fill in a PDF form's fields", icon: FilePenLine },
+  { id: "fill", label: "Edit existing PDF", sub: "Edit text, add images, sign, annotate", icon: FilePenLine },
   { id: "build", label: "Custom PDF Builder", sub: "Design a PDF with per-letter styling", icon: LayoutTemplate },
 ];
 
@@ -57,7 +57,7 @@ export default function EditPdf() {
       </div>
 
       <div role="tabpanel" id="edit-pdf-panel-fill" aria-labelledby="edit-pdf-tab-fill" hidden={mode !== "fill"}>
-        <FormFiller onOpenBuilder={() => setMode("build")} />
+        <PdfEditor />
       </div>
       <div role="tabpanel" id="edit-pdf-panel-build" aria-labelledby="edit-pdf-tab-build" hidden={mode !== "build"}>
         <Builder active={mode === "build"} />
