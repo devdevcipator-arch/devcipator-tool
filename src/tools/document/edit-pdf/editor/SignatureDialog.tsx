@@ -72,15 +72,28 @@ export function SignatureDialog({ open, onClose, onPlace }: { open: boolean; onC
   const [saved, setSaved] = useState<string[]>([]);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [pad, setPad] = useState(0);
+  const [fontsReady, setFontsReady] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
       setSaved(loadSaved());
+      // A fresh, empty pad each time: an old drawing must never be placed without being visible.
+      setDrawn(null);
+      setPad((n) => n + 1);
       d.showModal();
+      // Fetch the handwriting faces now, so the style previews show in them before a name is typed.
+      void Promise.all(HANDS.map((f) => document.fonts.load(`32px ${f}`, "Your Name").catch(() => []))).then(() => setFontsReady(true));
     } else if (!open && d.open) d.close();
   }, [open]);
+
+  function changeMode(m: Mode) {
+    // The pad is rebuilt empty when it comes back, so forget what was drawn on it.
+    if (m !== "draw") setDrawn(null);
+    setMode(m);
+  }
 
   useEffect(() => {
     if (!uploadFile) return;
@@ -175,7 +188,7 @@ export function SignatureDialog({ open, onClose, onPlace }: { open: boolean; onC
           <h3 className="text-sm font-medium">New signature</h3>
           <Segmented
             value={mode}
-            onChange={setMode}
+            onChange={changeMode}
             options={[
               { value: "type", label: "Type" },
               { value: "draw", label: "Draw" },
@@ -197,7 +210,7 @@ export function SignatureDialog({ open, onClose, onPlace }: { open: boolean; onC
                     className={cn("flex h-16 items-center justify-center overflow-hidden rounded-lg border bg-white px-3 text-3xl cursor-pointer", hand === i ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-border-strong")}
                     style={{ fontFamily: family, color: ink }}
                   >
-                    <span className="truncate">{name.trim() || "Your Name"}</span>
+                    <span className={cn("truncate", !fontsReady && "opacity-60")}>{name.trim() || "Your Name"}</span>
                   </button>
                 ))}
               </div>
@@ -212,7 +225,7 @@ export function SignatureDialog({ open, onClose, onPlace }: { open: boolean; onC
             </>
           )}
 
-          {mode === "draw" && <SignatureCanvas onChange={setDrawn} />}
+          {mode === "draw" && <SignatureCanvas key={pad} onChange={setDrawn} />}
 
           {mode === "upload" && (
             <div className="flex flex-col gap-3">

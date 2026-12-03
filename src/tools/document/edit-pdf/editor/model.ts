@@ -217,6 +217,33 @@ export function translated(o: EditObject, dx: number, dy: number): EditObject {
   }
 }
 
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/** Width and height of a text object's lines, in points. */
+export function textExtent(o: Pick<TextObj, "text" | "font" | "bold" | "italic" | "size">): { w: number; h: number } {
+  measureCtx ??= document.createElement("canvas").getContext("2d")!;
+  measureCtx.font = cssFont(o, 100);
+  const lines = o.text.split("\n");
+  const w = Math.max(0, ...lines.map((l) => measureCtx!.measureText(l).width)) * (o.size / 100);
+  return { w, h: lines.length * LINE_HEIGHT * o.size };
+}
+
+/**
+ * Shifts an object back inside its page when part of it would stick out (and be clipped).
+ * Replacements for original text stay where the original was.
+ */
+export function clampToPage(o: EditObject, pageWidth: number, pageHeight: number): EditObject {
+  let b: Box | null;
+  if (o.kind === "text") {
+    if (o.runId) return o;
+    b = { x: o.x, y: o.y, ...textExtent(o) };
+  } else b = boundsOf(o);
+  if (!b) return o;
+  const dx = b.w >= pageWidth ? -b.x : b.x < 0 ? -b.x : b.x + b.w > pageWidth ? pageWidth - b.x - b.w : 0;
+  const dy = b.h >= pageHeight ? -b.y : b.y < 0 ? -b.y : b.y + b.h > pageHeight ? pageHeight - b.y - b.h : 0;
+  return Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 ? o : translated(o, dx, dy);
+}
+
 export function normalizeBox(a: { x: number; y: number }, b: { x: number; y: number }): Box {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
 }

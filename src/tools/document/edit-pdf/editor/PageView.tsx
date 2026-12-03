@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import type { FormValue } from "@/lib/pdf/api";
 import { IconButton } from "@/components/ui/Button";
 import { useEditor, type EditorApi } from "./context";
-import { extractRuns, extractWidgets, sampleColors, selectRuns, type FormWidget, type TextRun } from "./analyze";
+import { extractRuns, extractWidgets, looksBold, sampleColors, selectRuns, type FormWidget, type TextRun } from "./analyze";
 import { BASELINE, FIELD_SIZE, normalizeBox, type Box, type EditObject, type PageEntry, type TextObj } from "./model";
 import { DRAWING_TOOLS, ObjectView } from "./ObjectView";
 import { inkPath, shapePaths } from "./payload";
@@ -18,6 +18,7 @@ type Draft = { kind: "box"; a: { x: number; y: number }; b: { x: number; y: numb
 /** Turns one line of original text into an editable text object that covers the original. */
 export function editRun(run: TextRun, page: PageEntry, canvas: HTMLCanvasElement | null): TextObj {
   const colors = canvas ? sampleColors(canvas, run, page.width) : { fg: "#000000", bg: "#ffffff" };
+  const bold = run.bold || (canvas != null && looksBold(canvas, run, page.width, colors.bg));
   const pad = run.size * 0.08;
   return {
     id: uid(),
@@ -27,7 +28,7 @@ export function editRun(run: TextRun, page: PageEntry, canvas: HTMLCanvasElement
     y: run.baseline - BASELINE[run.font] * run.size,
     text: run.text,
     font: run.font,
-    bold: run.bold,
+    bold,
     italic: run.italic,
     underline: false,
     size: run.size,
@@ -161,7 +162,8 @@ function PageViewInner({ entry, index, total }: { entry: PageEntry; index: numbe
     const d = ed.defaults;
     const base = { id: uid(), page: entry.key };
     if (draft.kind === "ink") {
-      ed.add({ ...base, kind: "ink", points: draft.points, ...d.ink });
+      // Not selected, so the pen options stay on screen for the next stroke.
+      ed.add({ ...base, kind: "ink", points: draft.points, ...d.ink }, { select: false });
       return;
     }
     const { a, b } = draft;
@@ -205,11 +207,14 @@ function PageViewInner({ entry, index, total }: { entry: PageEntry; index: numbe
         break;
       }
     }
-    if (obj) ed.add(obj);
+    // Highlights stay unselected so the Annotate options (and Pen/Marker) stay on screen.
+    if (obj) ed.add(obj, { select: obj.kind !== "mark" });
   }
 
   const drawing = DRAWING_TOOLS.has(ed.tool);
-  const showRuns = ed.tool === "text" || ed.hits.size > 0;
+  // Original text can be clicked to retype it with the Select tool as well as the Text tool.
+  const editable = ed.tool === "text" || ed.tool === "select";
+  const showRuns = editable || ed.hits.size > 0;
 
   return (
     <div ref={root} data-page-key={entry.key} className="flex flex-col items-center gap-1.5">
@@ -237,21 +242,17 @@ function PageViewInner({ entry, index, total }: { entry: PageEntry; index: numbe
           onPointerCancel={() => setDraft(null)}
           className={cn("absolute inset-0 overflow-hidden select-none", drawing && "touch-none", ed.tool === "text" ? "cursor-text" : drawing ? "cursor-crosshair" : "cursor-default")}
         >
-          {widgets.map((w) => (
-            <WidgetInput key={w.id} w={w} />
-          ))}
-
           {showRuns &&
             runs.map((r) => {
               if (ed.hiddenRuns.has(r.id)) return null;
               const hit = ed.hits.has(r.id);
-              if (ed.tool !== "text" && !hit) return null;
+              if (!editable && !hit) return null;
               return (
                 <div
                   key={r.id}
-                  title={ed.tool === "text" ? "Click to edit this text" : undefined}
+                  title={editable ? "Click to edit this text" : undefined}
                   onPointerDown={(e) => {
-                    if (ed.tool !== "text" || e.button !== 0) return;
+                    if (!editable || e.button !== 0) return;
                     e.stopPropagation();
                     e.preventDefault();
                     if (ed.editingId) ed.setEditing(null);
@@ -259,13 +260,18 @@ function PageViewInner({ entry, index, total }: { entry: PageEntry; index: numbe
                   }}
                   className={cn(
                     "absolute rounded-[1px]",
-                    ed.tool === "text" ? "cursor-text outline-1 outline-sky-500/0 hover:bg-sky-400/15 hover:outline-sky-500" : "pointer-events-none",
+                    editable ? "cursor-text outline-1 outline-sky-500/0 hover:bg-sky-400/15 hover:outline-sky-500" : "pointer-events-none",
                     hit && "bg-amber-300/40 outline-1 outline-amber-500",
                   )}
                   style={{ left: r.x * z, top: r.y * z, width: r.w * z, height: r.h * z }}
                 />
               );
             })}
+
+          {/* Form fields sit above the text so they stay clickable where they overlap a label. */}
+          {widgets.map((w) => (
+            <WidgetInput key={w.id} w={w} />
+          ))}
 
           {objects.map((o) => (
             <ObjectView key={o.id} o={o} pageWidth={entry.width} pageHeight={entry.height} />

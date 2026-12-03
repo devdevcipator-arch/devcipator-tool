@@ -13,7 +13,7 @@ import { Panel, ToolLayout } from "@/components/tool/ToolLayout";
 import { Notice, Toggle } from "@/components/ui/controls";
 import { EditorContext, type EditorApi } from "./context";
 import { extractRuns, type TextRun } from "./analyze";
-import { DEFAULTS, type Defaults, type EditObject, type EditorState, type PageEntry, type Tool } from "./model";
+import { DEFAULTS, clampToPage, type Defaults, type EditObject, type EditorState, type PageEntry, type Tool } from "./model";
 import { buildPayload, coveredPages } from "./payload";
 import { editRun, PageView } from "./PageView";
 import { SignatureDialog } from "./SignatureDialog";
@@ -27,6 +27,18 @@ const PX_PER_PT = 96 / 72;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Rewrites the page numbers of "page in this PDF" links; `map` returns null to clear a link's target. */
+function renumberLinks(objects: EditObject[], map: (page: number) => number | null): EditObject[] {
+  return objects.map((o) => {
+    if (o.kind !== "link" || o.linkType !== "page") return o;
+    const n = Number.parseInt(o.value, 10);
+    if (!Number.isFinite(n)) return o;
+    const next = map(n);
+    const value = next == null ? "" : String(next);
+    return value === o.value ? o : { ...o, value };
+  });
+}
 
 export default function PdfEditor() {
   const [file, setFile] = useState<File | null>(null);
@@ -183,15 +195,23 @@ export default function PdfEditor() {
     [replaceState],
   );
 
+  /** Keeps an object inside its page so nothing gets clipped at the edges. */
+  const fit = useCallback((s: EditorState, o: EditObject) => {
+    const page = s.pages.find((p) => p.key === o.page);
+    return page ? clampToPage(o, page.width, page.height) : o;
+  }, []);
   const add = useCallback(
-    (o: EditObject, opts?: { edit?: boolean }) => {
-      commit((s) => ({ ...s, objects: [...s.objects, o] }));
-      setSelectedId(o.id);
+    (o: EditObject, opts?: { edit?: boolean; select?: boolean }) => {
+      commit((s) => ({ ...s, objects: [...s.objects, fit(s, o)] }));
+      if (opts?.select !== false) setSelectedId(o.id);
       if (opts?.edit) setEditing(o.id);
     },
-    [commit, setEditing],
+    [commit, setEditing, fit],
   );
-  const update = useCallback((id: string, fn: (o: EditObject) => EditObject, group?: string) => commit((s) => ({ ...s, objects: s.objects.map((o) => (o.id === id ? fn(o) : o)) }), group), [commit]);
+  const update = useCallback(
+    (id: string, fn: (o: EditObject) => EditObject, group?: string) => commit((s) => ({ ...s, objects: s.objects.map((o) => (o.id === id ? fit(s, fn(o)) : o)) }), group),
+    [commit, fit],
+  );
   const remove = useCallback(
     (id: string) => {
       commit((s) => ({ ...s, objects: s.objects.filter((o) => o.id !== id) }));
@@ -211,7 +231,8 @@ export default function PdfEditor() {
         const ref = s.pages[after];
         const pages = [...s.pages];
         pages.splice(after + 1, 0, { key: uid(), src: null, width: ref.width, height: ref.height });
-        return { ...s, pages };
+        // Page links keep pointing at the same page: numbers after the new one move up.
+        return { pages, objects: renumberLinks(s.objects, (n) => (n > after + 1 ? n + 1 : n)) };
       }),
     [commit],
   );
@@ -220,7 +241,13 @@ export default function PdfEditor() {
       commit((s) => {
         if (s.pages.length <= 1) return s;
         const key = s.pages[index].key;
-        return { pages: s.pages.filter((_, i) => i !== index), objects: s.objects.filter((o) => o.page !== key) };
+        const deleted = index + 1;
+        // Links to the deleted page lose their target (shown as "Set the link"); later pages move down.
+        const objects = renumberLinks(
+          s.objects.filter((o) => o.page !== key),
+          (n) => (n === deleted ? null : n > deleted ? n - 1 : n),
+        );
+        return { pages: s.pages.filter((_, i) => i !== index), objects };
       }),
     [commit],
   );
@@ -392,8 +419,9 @@ export default function PdfEditor() {
         e.preventDefault();
         remove(selectedId);
       } else if (e.key === "Escape") {
-        setSelectedId(null);
-        setToolState("select");
+        // First Esc lets go of the selection (keeping the tool and its options), the next one returns to Select.
+        if (selectedId) setSelectedId(null);
+        else setToolState("select");
       } else if (selectedId && e.key.startsWith("Arrow")) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
@@ -412,6 +440,8 @@ export default function PdfEditor() {
   const changeCount = state.objects.length + Object.keys(changedForm).length;
   const hasChanges = changeCount > 0 || pagesChanged || flattenForm;
   const covered = coveredPages(state);
+  // getFieldObjects() misses some forms, so also count the fields found on the pages shown so far.
+  const formFields = Math.max(fieldCount, Object.keys(formInitial).length);
 
   async function exportPdf() {
     if (!file || !data) return;
@@ -508,7 +538,7 @@ export default function PdfEditor() {
             {state.pages.length} page{state.pages.length === 1 ? "" : "s"} · {changeCount} change{changeCount === 1 ? "" : "s"}
             {pagesChanged && " · pages added or removed"}
           </p>
-          {fieldCount > 0 && <Toggle label="Flatten form fields" hint={`Locks the PDF's ${fieldCount} form field${fieldCount === 1 ? "" : "s"} into the page so the values can't be changed.`} checked={flattenForm} onChange={setFlattenForm} />}
+          {formFields > 0 && <Toggle label="Flatten form fields" hint={`Locks the PDF's ${formFields} form field${formFields === 1 ? "" : "s"} into the page so the values can't be changed.`} checked={flattenForm} onChange={setFlattenForm} />}
           <Toggle
             label="Permanently remove covered text"
             hint={

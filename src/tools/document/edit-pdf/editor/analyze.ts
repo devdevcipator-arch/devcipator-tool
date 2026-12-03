@@ -158,6 +158,45 @@ export function sampleColors(canvas: HTMLCanvasElement, box: Box, pageWidth: num
   return { fg: toHex(fg.r, fg.g, fg.b), bg: toHex(bg.r, bg.g, bg.b) };
 }
 
+/** Share of a box's pixels that differ clearly from the background colour. */
+function inkShare(d: Uint8ClampedArray, bg: { r: number; g: number; b: number }): number {
+  let ink = 0;
+  for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - bg.r) + Math.abs(d[i + 1] - bg.g) + Math.abs(d[i + 2] - bg.b) > 180) ink++;
+  return ink / (d.length / 4 || 1);
+}
+
+/**
+ * Whether a run is drawn heavier than regular text in its font. Catches "fake bold" (text drawn with an outline,
+ * as many report generators do) and bold fonts whose names don't say so: the rendered run is compared with the
+ * same text drawn in the regular weight at the same size.
+ */
+export function looksBold(canvas: HTMLCanvasElement, run: TextRun, pageWidth: number, bgHex: string): boolean {
+  const k = canvas.width / pageWidth;
+  const x = Math.max(0, Math.floor(run.x * k));
+  const y = Math.max(0, Math.floor(run.y * k));
+  const w = Math.min(canvas.width - x, Math.ceil(run.w * k));
+  const h = Math.min(canvas.height - y, Math.ceil(run.h * k));
+  // Too small to judge reliably.
+  if (w < 8 || h < 6 || run.size * k < 9) return false;
+  const bg = { r: parseInt(bgHex.slice(1, 3), 16), g: parseInt(bgHex.slice(3, 5), 16), b: parseInt(bgHex.slice(5, 7), 16) };
+  const actual = inkShare(canvas.getContext("2d", { willReadFrequently: true })!.getImageData(x, y, w, h).data, bg);
+
+  const ref = document.createElement("canvas");
+  ref.width = w;
+  ref.height = h;
+  const ctx = ref.getContext("2d", { willReadFrequently: true })!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.font = cssFont({ ...run, bold: false }, run.size * k);
+  const natural = ctx.measureText(run.text).width || 1;
+  ctx.fillStyle = "#000000";
+  ctx.setTransform(w / natural, 0, 0, 1, 0, 0);
+  ctx.fillText(run.text, 0, (run.baseline - run.y) * k);
+  const expected = inkShare(ctx.getImageData(0, 0, w, h).data, { r: 255, g: 255, b: 255 });
+  ref.width = 0;
+  return expected > 0 && actual / expected > 1.3;
+}
+
 let measureCtx: CanvasRenderingContext2D | null = null;
 
 /** x position of every character boundary in a run (length + 1 values), scaled to the run's real width. */

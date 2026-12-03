@@ -62,6 +62,22 @@ function resizeBox(b: Box, corner: Corner, dx: number, dy: number, ratio: number
   return { x, y, w, h };
 }
 
+/** Trims a resized box to the page, keeping an image's proportions. */
+function withinPage(r: Box, corner: Corner, ratio: number | null, pw: number, ph: number): Box {
+  let { x, y, w, h } = r;
+  if (x < 0) [w, x] = [w + x, 0];
+  if (y < 0) [h, y] = [h + y, 0];
+  w = Math.max(4, Math.min(w, pw - x));
+  h = Math.max(4, Math.min(h, ph - y));
+  if (ratio) {
+    if (w / h > ratio) w = h * ratio;
+    else h = w / ratio;
+    if (corner.includes("w")) x = r.x + r.w - w;
+    if (corner.includes("n")) y = r.y + r.h - h;
+  }
+  return { x: Math.max(0, x), y: Math.max(0, y), w, h };
+}
+
 const HANDLE = "absolute size-3 rounded-full border-2 border-primary bg-white shadow pointer-coarse:size-5";
 
 export function ObjectView({ o, pageWidth, pageHeight }: { o: EditObject; pageWidth: number; pageHeight: number }) {
@@ -96,7 +112,7 @@ export function ObjectView({ o, pageWidth, pageHeight }: { o: EditObject; pageWi
     const b = { x: start.x, y: start.y, w: start.w, h: start.h };
     const ratio = o.kind === "image" ? o.w / o.h : null;
     const group = `drag:${uid()}`;
-    dragWith(e, z, (dx, dy) => ed.update(o.id, () => ({ ...start, ...resizeBox(b, corner, dx, dy, ratio) }) as EditObject, group));
+    dragWith(e, z, (dx, dy) => ed.update(o.id, () => ({ ...start, ...withinPage(resizeBox(b, corner, dx, dy, ratio), corner, ratio, pageWidth, pageHeight) }) as EditObject, group));
   }
 
   function onEndpoint(e: ReactPointerEvent, end: 0 | 1) {

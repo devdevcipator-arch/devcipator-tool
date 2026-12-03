@@ -21,7 +21,7 @@ export interface EditorApi {
   /** With `onlyIf`, stops editing only if that object is the one being edited. */
   setEditing: (id: string | null, onlyIf?: string) => void;
 
-  add: (o: EditObject, opts?: { edit?: boolean }) => void;
+  add: (o: EditObject, opts?: { edit?: boolean; select?: boolean }) => void;
   /** Changes with the same `group` (a drag, a typing burst) undo as one step. */
   update: (id: string, fn: (o: EditObject) => EditObject, group?: string) => void;
   remove: (id: string) => void;

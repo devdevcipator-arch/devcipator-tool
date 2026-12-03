@@ -65,7 +65,8 @@ function ToolButton({ active, label, icon, onClick, hideLabel }: { active?: bool
       )}
     >
       {icon}
-      <span className={cn(hideLabel ? "sr-only" : "max-lg:sr-only")}>{label}</span>
+      {/* Labels only where the whole toolbar fits, so undo, redo and zoom never scroll out of view. */}
+      <span className={cn(hideLabel ? "sr-only" : "max-xl:sr-only")}>{label}</span>
     </button>
   );
 }
@@ -224,7 +225,7 @@ const LINK_TYPES: Array<{ value: LinkType; label: string; placeholder: string }>
 const FIELD_TYPES = (Object.keys(FIELD_LABEL) as EditFieldType[]).map((f) => ({ value: f, label: FIELD_LABEL[f] }));
 
 const TOOL_HINT: Record<Tool, string> = {
-  select: "Click an item to select it, drag to move it. Fill in form fields right on the page.",
+  select: "Click any text to retype it. Click an item to select it, drag to move it. Fill in form fields right on the page.",
   text: "Click any existing text to edit it, or click an empty spot to add new text.",
   link: "Drag a box over the area that should be clickable.",
   field: "Click or drag on the page to add a fillable form field.",
@@ -361,6 +362,8 @@ function ContextBar() {
       </select>,
     );
     if (sel?.kind === "link") {
+      const pageNum = Number(sel.value);
+      const badPage = type === "page" && sel.value.trim() !== "" && !(Number.isInteger(pageNum) && pageNum >= 1 && pageNum <= ed.state.pages.length);
       rows.push(
         <input
           key="v"
@@ -371,10 +374,13 @@ function ContextBar() {
           max={type === "page" ? ed.state.pages.length : undefined}
           placeholder={LINK_TYPES.find((t) => t.value === type)!.placeholder}
           value={sel.value}
+          aria-invalid={badPage || undefined}
           onChange={(e) => patch({ value: e.target.value }, "value")}
-          className={cn(SMALL_INPUT, type === "page" ? "w-28" : "w-64 max-w-full")}
+          className={cn(SMALL_INPUT, type === "page" ? "w-28" : "w-64 max-w-full", badPage && "border-danger")}
         />,
       );
+      if (badPage) rows.push(<span key="bad" className="text-xs text-danger">This PDF has {ed.state.pages.length} page{ed.state.pages.length === 1 ? "" : "s"}. Pick a page from 1 to {ed.state.pages.length}; otherwise the link is left out.</span>);
+      else if (type === "page" && !sel.value) rows.push(<span key="empty" className="text-xs text-fg-subtle">Type a page number from 1 to {ed.state.pages.length}.</span>);
     }
   } else if (kind === "field") {
     if (sel?.kind === "field") {
